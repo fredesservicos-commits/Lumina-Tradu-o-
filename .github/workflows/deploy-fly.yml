@@ -34,13 +34,22 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Stage clean deploy directory
+        run: |
+          rm -rf .deploy-tmp
+          mkdir -p .deploy-tmp
+          cp package.json package-lock.json server.ts tsconfig.json tsconfig.server.json vite.config.ts index.html fly.toml .deploy-tmp/
+          [ -f .dockerignore ] && cp .dockerignore .deploy-tmp/
+          cp -r src public .deploy-tmp/
+          echo "staged files:"; ls -la .deploy-tmp
+
       - name: Install flyctl
         uses: superfly/flyctl-actions/setup-flyctl@master
 
       - name: Deploy to Fly.io
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-        run: flyctl deploy --remote-only -a lumina-pdf-translator
+        run: flyctl deploy .deploy-tmp --remote-only --ha=false -a lumina-pdf-translator
 
       - name: Health check
         run: |
