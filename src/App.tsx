@@ -35,6 +35,7 @@ import { supabase } from './lib/supabase';
 import { Session } from '@supabase/supabase-js';
 import { LogOut, User, Mail, Lock, Loader, CreditCard, Shield } from 'lucide-react';
 import AdminPanel from './components/AdminPanel';
+import UpdateBanner from './components/UpdateBanner';
 import { loadStripe } from '@stripe/stripe-js';
 
 const STRIPE_KEY = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY || 'pk_live_51TMeI1JRF8C7GtHgznfR4kOLLcpyv9zDTeWtnlhoBHJt02YF3okwL8uwjzbdR3FcGWAtTsctzAkcD8XyihzSMUlR009gBxvdkU';
@@ -308,6 +309,11 @@ const Login: React.FC<{ onSession: (session: Session | null) => void }> = ({ onS
             </button>
           )}
         </div>
+
+        <p className="mt-8 text-center text-[11px] italic text-slate-300/70 leading-relaxed relative z-10">
+          “Porque para Deus nada é impossível.”
+          <span className="not-italic block mt-1 text-[10px] font-bold uppercase tracking-widest text-slate-500">Lucas 1:37</span>
+        </p>
       </motion.div>
     </div>
   );
@@ -1182,7 +1188,12 @@ export default function App() {
   }
 
   if (!session) {
-    return <Login onSession={setSession} />;
+    return (
+      <>
+        <UpdateBanner />
+        <Login onSession={setSession} />
+      </>
+    );
   }
 
   if (showAdmin) {

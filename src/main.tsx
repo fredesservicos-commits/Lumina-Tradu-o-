@@ -3,9 +3,9 @@ import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import ErrorBoundary from './components/ErrorBoundary.tsx';
 import './index.css';
-import { registerSW } from 'virtual:pwa-register';
+import { initServiceWorker } from './lib/swUpdate.ts';
 
-registerSW({ immediate: true });
+initServiceWorker();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
