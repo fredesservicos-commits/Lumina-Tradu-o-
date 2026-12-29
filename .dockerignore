@@ -1,0 +1,41 @@
+# VCS and local config
+.git
+.github
+.azure
+.cloud-attachments
+.freebuff
+.firebase
+.firebaserc
+.env
+.env.*
+
+# Dependencies and build output
+node_modules
+dist
+build
+coverage
+
+# Local data and logs
+uploads
+outputs
+supabase
+core_package
+scratch
+temp_node
+tmp
+webapp_logs
+webapp_logs*
+build_fail_logs
+build_fail_logs*
+
+# Files not needed at runtime
+*.zip
+*.docx
+*.log
+settings.json
+set_env.bat
+stripe.exe
+esbuild_log.txt
+deploy_timestamp.txt
+Lumina Check.png
+Dockerfile
