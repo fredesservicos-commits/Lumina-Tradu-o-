@@ -502,7 +502,7 @@ function Dashboard({ session, onLogout, onAdmin }: { session: Session; onLogout:
     });
   };
 
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({ onDrop });
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({ onDrop: onDrop as any });
 
   const processTranslation = async (taskId: string, file: File, targetLangName: string) => {
     const notify = (p: number, m: string, s: string = 'processing') => {
@@ -539,36 +539,9 @@ function Dashboard({ session, onLogout, onAdmin }: { session: Session; onLogout:
         throw new Error(responseData.error || "Falha na comunicação com o servidor.");
       }
       
-      const { operationLocation, taskId: azureTaskId, userId: azureUserId } = responseData;
-      
-      let status = "Running";
-      let attempts = 0;
-      let metrics;
-      while (status !== "Succeeded" && status !== "Failed" && attempts < 500) {
-        await new Promise(r => setTimeout(r, 4000));
-        attempts++;
-        
-        // Rotacionar mensagens a cada 2 tentativas
-        const messageIndex = Math.floor(attempts / 2) % PROGRESS_MESSAGES.length;
-        const currentMessage = `Lumina AI: ${PROGRESS_MESSAGES[messageIndex]}`;
-        
-        const res = await fetch(`/api/azure/status?url=${encodeURIComponent(operationLocation)}`);
-        const result = await res.json();
-        status = result.status;
-        
-        if (status === "Running" || status === "NotStarted") {
-          // Incremento suave de progresso (40% a 95%)
-          const fakeProgress = Math.min(40 + Math.floor(attempts * 1.5), 95);
-          notify(fakeProgress, currentMessage);
-        }
-        
-        if (status === "Failed") throw new Error("A Azure AI não conseguiu processar este documento.");
-        if (status === "Succeeded") {
-          metrics = { characters: result.summary?.totalCharacters || 0, pages: result.summary?.totalSuccess || 1 };
-          break;
-        }
-      }
+      const { taskId: azureTaskId, userId: azureUserId } = responseData;
 
+      let metrics;
       const finalUrl = `/api/download/${azureUserId}/${azureTaskId}/${encodeURIComponent(file.name)}`;
       notify(100, "Documento pronto!", 'completed');
       setTasks(prev => prev.map(t => t.id === taskId ? { ...t, status: 'completed', resultUrl: finalUrl, progress: 100, metrics } : t));
@@ -805,7 +778,7 @@ function Dashboard({ session, onLogout, onAdmin }: { session: Session; onLogout:
               </div>
               <div>
                 <h3 className="text-2xl font-black text-white tracking-tight">Pipeline em Tempo Real</h3>
-                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Sincronizado com Azure Cloud</p>
+                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Sincronizado com a nuvem</p>
               </div>
             </div>
           </div>

@@ -14,7 +14,7 @@ import pdf from "pdf-parse";
 import mammoth from "mammoth";
 import { createClient } from "@supabase/supabase-js";
 import { createJob, getJob, completeJob } from "./src/services/jobsRepository.js";
-import { putObject, getObjectBuffer, deleteObject } from "./src/services/r2Storage.js";
+import { putObject, getObjectBuffer, deleteObject, listObjects } from "./src/services/r2Storage.js";
 import Stripe from "stripe";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 
@@ -228,183 +228,139 @@ async function startServer() {
     }
   });
 
-  // NOVO: Tradução Baseada em Container (Modo Robusto - API v2024-05-01)
-  app.post("/api/azure/translate-sync", upload.single("file"), async (req, res) => {
-    console.log("--- Proxy: Iniciando Tradução BATCH (Modo Robusto) ---");
-    try {
-      const { targetLang } = req.body;
-      const file = req.file;
-      if (!file) return res.status(400).json({ error: "No file uploaded" });
-
-      if (!azureKey || !azureEndpoint) {
-        safeUnlink(file.path);
-        return res.status(503).json({ error: "Azure Translator not configured", details: "Defina VITE_AZURE_KEY e VITE_AZURE_ENDPOINT, ou forneça um adaptador de tradução substituto." });
-      }
-      const inputUrlFull = process.env.VITE_AZURE_STORAGE_INPUT_URL || "";
-      const targetUrlFull = process.env.VITE_AZURE_STORAGE_OUTPUT_URL || "";
-      if (!inputUrlFull || !targetUrlFull) {
-        safeUnlink(file.path);
-        return res.status(503).json({ error: "Azure Storage not configured", details: "Defina VITE_AZURE_STORAGE_INPUT_URL e VITE_AZURE_STORAGE_OUTPUT_URL." });
-      }
-
-      // 0. Autenticação e Verificação de Quota
-      const authHeader = req.headers.authorization;
-      if (!authHeader) return res.status(401).json({ error: "Não autenticado" });
-
-      const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(authHeader.replace("Bearer ", ""));
-      if (authError || !user) return res.status(401).json({ error: "Sessão inválida" });
-
-      const { data: profile, error: dbError } = await supabaseAdmin
-        .from("profiles")
-        .select("*")
-        .eq("id", user.id)
-        .single();
-
-      if (dbError || !profile) {
-        console.error(` > [DEBUG] Perfil não encontrado para o usuário: ${user.id}`);
-        console.error(` > [DEBUG] Erro do Banco de Dados:`, dbError);
-        console.warn(` > [DICA] Certifique-se de que a SUPABASE_SERVICE_ROLE_KEY está correta no seu arquivo .env.`);
-        return res.status(404).json({ 
-          error: "Perfil não encontrado", 
-          details: dbError?.message || "O usuário existe no Auth mas não tem um registro na tabela profiles." 
-        });
-      }
-
-      // Contagem de caracteres
-      const charCount = await countCharacters(file.path, file.mimetype);
-      console.log(` > Proxy: Arquivo detectado com ${charCount} caracteres.`);
-
-      // Lógica de Proteção de Margem e Quotas Lumina
-      const isFreePlan = profile.plan_type === "free" || !profile.plan_type;
-      
-      // 1. Limite por ARQUIVO (Plano Free: 5000 chars)
-      if (isFreePlan && charCount > 5000) {
-        safeUnlink(file.path);
-        return res.status(403).json({ 
-          error: "Limite do Plano Free excedido", 
-          details: `O plano gratuito permite arquivos de até 5.000 caracteres. Este arquivo tem ${charCount}. Faça o upgrade para o Plano Professional!` 
-        });
-      }
-
-      // 2. Limite de FILES por MÊS (Plano Free: 2 arquivos)
-      if (isFreePlan && profile.files_this_month >= 2) {
-        safeUnlink(file.path);
-        return res.status(403).json({ 
-          error: "Limite mensal atingido", 
-          details: `Você já traduziu o limite de 2 arquivos mensais do plano gratuito. Faça o upgrade para continuar!` 
-        });
-      }
-
-      // 3. Limite de QUOTA TOTAL (Para planos pagos)
-      if (profile.characters_used + charCount > profile.quota_limit) {
-        safeUnlink(file.path);
-        return res.status(403).json({ 
-          error: "Limite de quota atingido", 
-          details: `Seu plano atual permite mais ${profile.quota_limit - profile.characters_used} caracteres. Este arquivo requer ${charCount}. Adquira créditos avulsos!` 
-        });
-      }
-
-      const userId = user.id;
-      const taskId = uuidv4().slice(0, 8);
-      const targetLangCode = LANGUAGES_MAP[targetLang] || "pt";
-      
-      const [inputBase, inputSas] = inputUrlFull.split('?');
-      const [targetBase, targetSas] = targetUrlFull.split('?');
-      
-      // Construção de caminhos (Mantendo USER_ID/TASK_ID para compatibilidade com Frontend)
-      const blobPath = `${userId}/${taskId}/${encodeURIComponent(file.originalname)}`;
-      const folderPrefix = `${userId}/${taskId}/`;
-      const uploadUrl = `${inputBase}/${blobPath}?${inputSas}`;
-
-      // 1. Upload do arquivo para o Storage (Usando a subpasta da tarefa como prefixo)
-      console.log(` > Proxy: Uploading to Azure Storage: ${blobPath}`);
-      const fileBuffer = fs.readFileSync(file.path);
-
-      // Staging no R2 (best-effort, não bloqueia o fluxo Azure)
-      try {
-        await putObject(`${userId}/${taskId}/${encodeURIComponent(file.originalname)}`, fileBuffer, file.mimetype || "application/pdf");
-      } catch (r2Err: any) {
-        console.warn(`⚠️ R2 staging falhou: ${r2Err?.message || r2Err}`);
-      }
-
-      const uploadRes = await fetchWithTimeout(uploadUrl, {
-          method: "PUT",
-          headers: {
-              "x-ms-blob-type": "BlockBlob",
-              "x-ms-version": "2024-11-04",
-              "Content-Type": file.mimetype || "application/pdf"
-          },
-          body: fileBuffer
-      });
-
-      if (!uploadRes.ok) throw new Error(`Storage Upload Failed: ${uploadRes.status}`);
-
-      // 2. Chamar Tradutor (DOCUMENT TRANSLATION v2024-05-01 - Modo Container + Prefixo)
-      const endpoint = `${azureEndpoint.replace(/\/$/, "")}/translator/document/batches?api-version=2024-05-01`;
-      
-      const payload = {
-          inputs: [{
-              source: { 
-                  sourceUrl: `${inputBase}/?${inputSas}`, // A barra antes do ? é necessária para algumas versões da API
-                  filter: { prefix: folderPrefix }
-              },
-              targets: [{ 
-                  targetUrl: `${targetBase}/?${targetSas}`, 
-                  language: targetLangCode
-              }]
-
-          }]
-      };
-
-      console.log(` > Proxy: Iniciando Job no Azure (v2024-05-01)...`);
-      
-      const response = await fetchWithTimeout(endpoint, {
-          method: "POST",
-          headers: {
-              "Ocp-Apim-Subscription-Key": azureKey,
-              "Content-Type": "application/json"
-          },
-          body: JSON.stringify(payload)
-      });
-
-      if (response.status !== 202) {
-          const errorData = await response.text();
-          throw new Error(`Azure Batch Error: ${response.status} - ${errorData}`);
-      }
-
-      const operationLocation = response.headers.get("operation-location");
-      res.json({ operationLocation, taskId, userId });
-
-      // Auto-cleanup do arquivo local (o do storage fica por 30 min conforme planejado antes)
-      safeUnlink(file.path);
-
-      // Limpeza best-effort no R2
-      try {
-        await deleteObject(`${userId}/${taskId}/${encodeURIComponent(file.originalname)}`);
-      } catch (r2Err: any) {
-        console.warn(`⚠️ R2 cleanup falhou: ${r2Err?.message || r2Err}`);
-      }
-
-      // Nota: limpeza do storage de origem passa a ser feita pelo provedor (R2/Azure) ou manualmente.
-
-      // 3. Atualizar quota no Supabase após sucesso no disparo
-      await supabaseAdmin.rpc('increment_chars', { 
-        user_id: userId, 
-        amount: charCount 
-      });
-
-      // 4. Incrementar contador de arquivos para plano Free
-      if (isFreePlan) {
-        await supabaseAdmin
-          .from('profiles')
-          .update({ files_this_month: (profile.files_this_month || 0) + 1 })
-          .eq('id', userId);
-      }
-
-    } catch (error: any) {
-      console.error(` > Erro Crítico no Proxy: ${error.message}`);
-      res.status(500).json({ error: error.message });
-    }
+  // Tradução síncrona de documento único (Azure AI Translator, sem Blob Storage)
+  app.post("/api/azure/translate-sync", upload.single("file"), async (req, res) => {
+    console.log("--- Proxy: Iniciando Tradução SÍNCRONA (documento único) ---");
+    try {
+      const { targetLang } = req.body;
+      const file = req.file;
+      if (!file) return res.status(400).json({ error: "No file uploaded" });
+
+      if (!azureKey || !azureEndpoint) {
+        safeUnlink(file.path);
+        return res.status(503).json({ error: "Azure Translator not configured", details: "Defina VITE_AZURE_KEY e VITE_AZURE_ENDPOINT." });
+      }
+
+      // 0. Autenticação e Verificação de Quota
+      const authHeader = req.headers.authorization;
+      if (!authHeader) {
+        safeUnlink(file.path);
+        return res.status(401).json({ error: "Não autenticado" });
+      }
+
+      const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(authHeader.replace("Bearer ", ""));
+      if (authError || !user) {
+        safeUnlink(file.path);
+        return res.status(401).json({ error: "Sessão inválida" });
+      }
+
+      const { data: profile, error: dbError } = await supabaseAdmin
+        .from("profiles")
+        .select("*")
+        .eq("id", user.id)
+        .single();
+
+      if (dbError || !profile) {
+        console.error(` > [DEBUG] Perfil não encontrado para o usuário: ${user.id}`);
+        console.error(` > [DEBUG] Erro do Banco de Dados:`, dbError);
+        safeUnlink(file.path);
+        return res.status(404).json({
+          error: "Perfil não encontrado",
+          details: dbError?.message || "O usuário existe no Auth mas não tem um registro na tabela profiles."
+        });
+      }
+
+      // Contagem de caracteres
+      const charCount = await countCharacters(file.path, file.mimetype);
+      console.log(` > Proxy: Arquivo detectado com ${charCount} caracteres.`);
+
+      const isFreePlan = profile.plan_type === "free" || !profile.plan_type;
+
+      if (isFreePlan && charCount > 5000) {
+        safeUnlink(file.path);
+        return res.status(403).json({
+          error: "Limite do Plano Free excedido",
+          details: `O plano gratuito permite arquivos de até 5.000 caracteres. Este arquivo tem ${charCount}. Faça o upgrade para o Plano Professional!`
+        });
+      }
+
+      if (isFreePlan && profile.files_this_month >= 2) {
+        safeUnlink(file.path);
+        return res.status(403).json({
+          error: "Limite mensal atingido",
+          details: `Você já traduziu o limite de 2 arquivos mensais do plano gratuito. Faça o upgrade para continuar!`
+        });
+      }
+
+      if (profile.characters_used + charCount > profile.quota_limit) {
+        safeUnlink(file.path);
+        return res.status(403).json({
+          error: "Limite de quota atingido",
+          details: `Seu plano atual permite mais ${profile.quota_limit - profile.characters_used} caracteres. Este arquivo requer ${charCount}. Adquira créditos avulsos!`
+        });
+      }
+
+      const userId = user.id;
+      const taskId = uuidv4().slice(0, 8);
+      const targetLangCode = LANGUAGES_MAP[targetLang] || "pt";
+
+      const fileBuffer = fs.readFileSync(file.path);
+      const endpoint = `${azureEndpoint.replace(/\/$/, "")}/translator/document:translate?api-version=2024-05-01&targetLanguage=${encodeURIComponent(targetLangCode)}`;
+
+      // Montar multipart/form-data manualmente (Node 22: usar FormData global)
+      const formData = new FormData();
+      const blob = new Blob([fileBuffer], { type: file.mimetype || "application/pdf" });
+      formData.append("document", blob, file.originalname);
+
+      const headers: Record<string, string> = {
+        "Ocp-Apim-Subscription-Key": azureKey,
+      };
+      if (azureRegion) headers["Ocp-Apim-Subscription-Region"] = azureRegion;
+
+      console.log(` > Proxy: Chamando Azure sync: ${endpoint}`);
+      const response = await fetchWithTimeout(endpoint, {
+        method: "POST",
+        headers,
+        body: formData,
+      }, 300000);
+
+      if (!response.ok) {
+        const errorData = await response.text();
+        safeUnlink(file.path);
+        throw new Error(`Azure Sync Error: ${response.status} - ${errorData}`);
+      }
+
+      const translatedBuffer = Buffer.from(await response.arrayBuffer());
+      const outputContentType = response.headers.get("content-type") || file.mimetype || "application/pdf";
+
+      // Salvar resultado no R2
+      const r2Key = `${userId}/${taskId}/${encodeURIComponent(file.originalname)}`;
+      try {
+        await putObject(r2Key, translatedBuffer, outputContentType);
+      } catch (r2Err: any) {
+        console.warn(`⚠️ R2 save falhou: ${r2Err?.message || r2Err}`);
+      }
+
+      safeUnlink(file.path);
+
+      // Atualizar quota no Supabase
+      await supabaseAdmin.rpc('increment_chars', {
+        user_id: userId,
+        amount: charCount
+      });
+
+      if (isFreePlan) {
+        await supabaseAdmin
+          .from('profiles')
+          .update({ files_this_month: (profile.files_this_month || 0) + 1 })
+          .eq('id', userId);
+      }
+
+      res.json({ taskId, userId, filename: file.originalname });
+    } catch (error: any) {
+      console.error(` > Erro Crítico no Proxy: ${error.message}`);
+      res.status(500).json({ error: error.message });
+    }
   });
 
 
@@ -447,29 +403,7 @@ async function startServer() {
     }
   });
 
-  // Rota de Diagnóstico: Ver o que a Azure está respondendo de verdade
-  app.get("/api/debug/storage", async (req, res) => {
-    try {
-      const outputUrl = process.env.VITE_AZURE_STORAGE_OUTPUT_URL || "";
-      if (!outputUrl) return res.json({ error: "Variável VITE_AZURE_STORAGE_OUTPUT_URL não definida" });
-      
-      const [baseUrl, sas] = outputUrl.split('?');
-      const listUrl = `${baseUrl}?restype=container&comp=list&${sas}`;
-      
-      const response = await fetchWithTimeout(listUrl);
-      const xml = await response.text();
-      
-      res.json({
-        status: response.status,
-        statusText: response.statusText,
-        baseUrl: baseUrl,
-        xmlPreview: xml.slice(0, 500),
-        fullXml: xml
-      });
-    } catch (err: any) {
-      res.json({ error: err.message });
-    }
-  });
+
 
   app.get("/api/azure/list-outputs", async (req, res) => {
     try {
@@ -479,28 +413,17 @@ async function startServer() {
       const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(authHeader.replace("Bearer ", ""));
       if (authError || !user) return res.status(401).json({ error: "Sessão inválida" });
 
-            const outputUrl = process.env.VITE_AZURE_STORAGE_OUTPUT_URL || "";
-      if (!outputUrl) {
-        return res.json({ files: [], error: "Variável VITE_AZURE_STORAGE_OUTPUT_URL não definida" });
+      console.log(`--- Proxy: Listando arquivos no R2 para usuário ${user.id} ---`);
+      let fileNames: string[] = [];
+      try {
+        const keys = await listObjects(`${user.id}/`);
+        fileNames = keys;
+      } catch (r2Err: any) {
+        console.warn(`⚠️ R2 list falhou: ${r2Err?.message || r2Err}`);
+        return res.json({ files: [], error: r2Err?.message || "R2 não configurado" });
       }
-      const [baseUrl, sas] = outputUrl.split('?');
-      const listUrl = `${baseUrl}?restype=container&comp=list&prefix=${user.id}/&${sas}`;
-      
-      console.log(`--- Proxy: Sincronizando com Azure Storage para usuário ${user.id} ---`);
-      const response = await fetchWithTimeout(listUrl);
-      
-      if (!response.ok) {
-        console.error(` > Erro Azure (${response.status}): ${response.statusText}`);
-        return res.json({ files: [], error: `Azure error ${response.status}` });
-      }
-
-      const xml = await response.text();
-      
-      // Regex mais resiliente para capturar nomes capturando case-insensitive e espaços
-      const files = xml.match(/<Name>(.*?)<\/Name>/gi) || [];
-      const fileNames = files.map(f => f.replace(/<Name>|<\/Name>/gi, ''));
-      
-      console.log(` > Sincronização concluída. ${fileNames.length} blobs encontrados para o usuário.`);
+
+      console.log(` > Sincronização concluída. ${fileNames.length} objetos encontrados no R2.`);
       res.json({ files: fileNames });
     } catch (error: any) {
       console.error(` > Erro Crítico na Listagem: ${error.message}`);
@@ -619,52 +542,8 @@ async function startServer() {
         console.warn(`⚠️ R2 download falhou, tentando Azure: ${r2Err?.message || r2Err}`);
       }
 
-      const outputUrlFull = process.env.VITE_AZURE_STORAGE_OUTPUT_URL || "";
-      const shortTaskId = taskId.slice(0, 8);
-
       if (!usedR2) {
-        if (!outputUrlFull) throw new Error("Configuração de storage ausente.");
-        const [baseUrl, sas] = outputUrlFull.split('?');
-
-        console.log(` > [DOWNLOAD PROXY] Buscando arquivo para User: ${userId}, Task: ${taskId}`);
-
-        // 1. Listar apenas blobs que começam com o prefixo da tarefa para performance e segurança
-        const listUrl = `${baseUrl}?restype=container&comp=list&prefix=${userId}/${taskId}/&${sas}`;
-
-        const listResponse = await fetchWithTimeout(listUrl);
-        if (!listResponse.ok) throw new Error(`Erro ao listar Azure: ${listResponse.status}`);
-
-        const xml = await listResponse.text();
-        const blobs = xml.match(/<Name>(.*?)<\/Name>/gi) || [];
-        const blobNames = blobs.map(f => f.replace(/<Name>|<\/Name>/gi, ''));
-
-        // 2. Procurar o melhor match dentro da pasta da tarefa
-        let realBlobName = blobNames.find(name => {
-          const n = name.toLowerCase();
-          return n.includes(decodedFilename.toLowerCase());
-        });
-
-        // Se não achar com o nome exato, tentar o taskId (caso a Azure mude o nome)
-        if (!realBlobName) {
-          realBlobName = blobNames.find(name => name.includes(taskId) || name.includes(shortTaskId));
-        }
-
-        if (!realBlobName) {
-          console.error(` > [DOWNLOAD PROXY] Arquivo não encontrado no prefixo ${userId}/${taskId}/`);
-          throw new Error("Arquivo não encontrado no Storage.");
-        }
-
-        console.log(` ✅ [DOWNLOAD PROXY] Arquivo localizado: ${realBlobName}`);
-
-        // 3. Fazer o download do arquivo real encontrado
-        const downloadUrl = `${baseUrl}/${encodeURIComponent(realBlobName).replace(/%2F/g, '/') }?${sas}`;
-        const downloadResponse = await fetchWithTimeout(downloadUrl);
-
-        if (!downloadResponse.ok) throw new Error(`Erro ao baixar blob da Azure: ${downloadResponse.status}`);
-
-        contentType = downloadResponse.headers.get("Content-Type") || "application/octet-stream";
-        cleanFilename = realBlobName.split('/').pop() || decodedFilename;
-        arrayBuffer = await downloadResponse.arrayBuffer();
+        throw new Error("Arquivo não encontrado no R2.");
       }
 
       // Cabeçalhos robustos para Mobile (RFC 5987) e Cache Control

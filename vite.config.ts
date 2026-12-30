@@ -20,7 +20,7 @@ export default defineConfig(({mode}) => {
           theme_color: '#E4E3E0',
           background_color: '#E4E3E0',
           display: 'standalone',
-          id: 'https://lumina-translation-v4.azurewebsites.net/',
+          id: '/',
           orientation: 'any',
           lang: 'pt-BR',
           dir: 'ltr',
