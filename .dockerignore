@@ -1,5 +1,6 @@
 # VCS and local config
 .git
+.gitignore
 .github
 .azure
 .cloud-attachments
@@ -8,6 +9,7 @@
 .firebaserc
 .env
 .env.*
+.deploy-tmp
 
 # Dependencies and build output
 node_modules
@@ -28,14 +30,14 @@ webapp_logs*
 build_fail_logs
 build_fail_logs*
 
-# Files not needed at runtime
+# Files not needed in the image
 *.zip
 *.docx
 *.log
+*.mp4
 settings.json
 set_env.bat
 stripe.exe
 esbuild_log.txt
 deploy_timestamp.txt
 Lumina Check.png
-Dockerfile

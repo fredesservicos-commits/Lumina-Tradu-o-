@@ -160,19 +160,28 @@ const Login: React.FC<{ onSession: (session: Session | null) => void }> = ({ onS
     setLoading(true);
     setError(null);
     setSuccessMessage(null);
+    const authRedirectTo =
+      typeof window !== 'undefined' && window.location.origin &&
+      !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(window.location.origin)
+        ? window.location.origin
+        : 'https://lumina-pdf-translator.fly.dev';
     try {
       if (view === 'login') {
         const { data, error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
         onSession(data.session);
       } else if (view === 'signup') {
-        const { data, error } = await supabase.auth.signUp({ email, password });
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: { emailRedirectTo: authRedirectTo },
+        });
         if (error) throw error;
         if (data.session) onSession(data.session);
         else setSuccessMessage("Verifique seu email para confirmar o cadastro.");
       } else if (view === 'forgot-password') {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: window.location.origin,
+          redirectTo: authRedirectTo,
         });
         if (error) throw error;
         setSuccessMessage("Link de recuperação enviado para seu e-mail.");

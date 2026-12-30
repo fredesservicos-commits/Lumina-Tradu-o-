@@ -2,8 +2,7 @@ app = "lumina-pdf-translator"
 primary_region = "iad"
 
 [build]
-  # Sem Dockerfile: o builder Paketo detecta Node.js automaticamente
-  builder = "paketobuildpacks/builder-jammy-base"
+  dockerfile = "Dockerfile"
 
 [env]
   PORT = "8080"

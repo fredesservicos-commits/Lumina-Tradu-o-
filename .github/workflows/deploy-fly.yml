@@ -10,50 +10,53 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
-      VITE_SUPABASE_URL: https://mdnrexpgdmdshuftwvhr.supabase.co
-      VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1kbnJleHBnZG1kc2h1ZnR3dmhyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg0ODI1MzcsImV4cCI6MjExNDA1ODUzN30.6JL28W-xORz43gjYW99EFXAYZKTgf-ikVfti5fohpOc
+      FLY_APP: lumina-pdf-translator
+      IMAGE: registry.fly.io/lumina-pdf-translator
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Use Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Verify Supabase env consistency
+      - name: Verify Supabase secrets
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: |
           test "$VITE_SUPABASE_URL" = "https://mdnrexpgdmdshuftwvhr.supabase.co"
           test -n "$VITE_SUPABASE_ANON_KEY"
           if grep -R "wctxqtmcnqvtjqhwuwql" src/ ; then echo "Old Supabase fallback found"; exit 1; fi
           echo "Supabase env OK"
 
-      - name: Build
-        run: npm run build
-
-      - name: Stage clean deploy directory
-        run: |
-          rm -rf .deploy-tmp
-          mkdir -p .deploy-tmp
-          cp package.json package-lock.json server.ts tsconfig.json tsconfig.server.json vite.config.ts index.html fly.toml .deploy-tmp/
-          [ -f .dockerignore ] && cp .dockerignore .deploy-tmp/
-          cp -r src public .deploy-tmp/
-          echo "staged files:"; ls -la .deploy-tmp
-
       - name: Install flyctl
         uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Login to Fly registry
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl auth docker
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push image (with layer cache)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}:deployment-${{ github.sha }}
+          build-args: |
+            VITE_SUPABASE_URL=${{ secrets.VITE_SUPABASE_URL }}
+            VITE_SUPABASE_ANON_KEY=${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
       - name: Deploy to Fly.io
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-        run: flyctl deploy .deploy-tmp --remote-only --ha=false -a lumina-pdf-translator
+        run: flyctl deploy --image ${{ env.IMAGE }}:deployment-${{ github.sha }} --ha=false -a ${{ env.FLY_APP }}
 
       - name: Health check
         run: |
-          for i in 1 2 3 4 5; do
+          for i in 1 2 3 4 5 6; do
             code=$(curl -s -o /dev/null -w "%{http_code}" https://lumina-pdf-translator.fly.dev/healthz)
             echo "Attempt $i: HTTP $code"
             if [ "$code" = "200" ]; then exit 0; fi
