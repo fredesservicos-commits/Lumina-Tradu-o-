@@ -22,7 +22,7 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: |
           test "$VITE_SUPABASE_URL" = "https://mdnrexpgdmdshuftwvhr.supabase.co"
-          test -n "$VITE_SUPABASE_ANON_KEY"
+          printf '%s' "$VITE_SUPABASE_ANON_KEY" | grep -Eq '^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$' || { echo "VITE_SUPABASE_ANON_KEY must be a clean JWT (no quotes, spaces or semicolons)"; exit 1; }
           if grep -R "wctxqtmcnqvtjqhwuwql" src/ ; then echo "Old Supabase fallback found"; exit 1; fi
           echo "Supabase env OK"
 
