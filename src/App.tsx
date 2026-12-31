@@ -676,7 +676,8 @@ function Dashboard({ session, onLogout, onAdmin }: { session: Session; onLogout:
       
       {/* Floating Island Navigation */}
       <nav className="fixed top-4 sm:top-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] sm:w-[calc(100%-3rem)] max-w-5xl">
-        <div className="glass-panel px-4 sm:px-8 py-3 sm:py-4 rounded-[1.5rem] flex justify-between items-center border-white/10 shadow-2xl backdrop-blur-3xl">
+        <div className="glass-panel px-4 sm:px-8 py-3 sm:py-4 rounded-[1.5rem] border-white/10 shadow-2xl backdrop-blur-3xl">
+          <div className="flex justify-between items-center">
           <div className="flex items-center gap-2 sm:gap-4">
             <div className="w-9 h-9 sm:w-10 sm:h-10 bg-primary/20 rounded-xl flex items-center justify-center border border-primary/30 shadow-primary/10 shadow-lg shrink-0">
               <Zap className="w-5 h-5 text-primary fill-primary/20" />
@@ -707,31 +708,31 @@ function Dashboard({ session, onLogout, onAdmin }: { session: Session; onLogout:
 
             <div className="flex items-center gap-1.5 sm:gap-4">
               {profile && (
-                <div className="flex flex-col items-end mr-0 sm:mr-2">
-                  <div className="flex flex-col sm:flex-row sm:items-center items-end gap-0 sm:gap-2 mb-0.5 sm:mb-1">
-                    <span className="inline-block text-[7px] sm:text-[9px] font-black uppercase text-primary tracking-wider sm:tracking-widest">
+                <div className="hidden sm:flex flex-col items-end mr-2">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="inline-block text-[9px] font-black uppercase text-primary tracking-widest">
                       {profile.plan_type?.toUpperCase() || 'FREE'}
                     </span>
-                    <span className="text-[7px] sm:text-[10px] font-bold text-white/40 tabular-nums whitespace-nowrap">
+                    <span className="text-[10px] font-bold text-white/40 tabular-nums whitespace-nowrap">
                       {profile.characters_used.toLocaleString()} / {profile.quota_limit.toLocaleString()}
                     </span>
                   </div>
-                  <div className="w-14 sm:w-48 h-1 bg-white/5 rounded-full overflow-hidden border border-white/5">
+                  <div className="w-48 h-1 bg-white/5 rounded-full overflow-hidden border border-white/5">
                     <motion.div 
                       className="h-full bg-primary"
                       animate={{ width: `${Math.min((profile.characters_used / profile.quota_limit) * 100, 100)}%` }}
                     />
                   </div>
                   {profile.plan_type === 'free' && (
-                    <span className="inline-block text-[7px] sm:text-[8px] font-bold text-slate-500 mt-0.5 sm:mt-1 uppercase whitespace-nowrap">
+                    <span className="inline-block text-[8px] font-bold text-slate-500 mt-1 uppercase whitespace-nowrap">
                       Arq: {profile.files_this_month}/2
                     </span>
                   )}
                 </div>
               )}
-              <div className="text-right">
-                <p className="hidden sm:block text-[10px] uppercase text-slate-500 font-black tracking-widest">Sessão Ativa</p>
-                <p className="text-[9px] sm:text-xs font-bold text-slate-200 max-w-[52px] sm:max-w-none truncate">{session.user.email?.split('@')[0]}</p>
+              <div className="hidden sm:block text-right">
+                <p className="text-[10px] uppercase text-slate-500 font-black tracking-widest">Sessão Ativa</p>
+                <p className="text-xs font-bold text-slate-200">{session.user.email?.split('@')[0]}</p>
               </div>
               {profile?.is_admin && (
                 <button 
@@ -750,10 +751,37 @@ function Dashboard({ session, onLogout, onAdmin }: { session: Session; onLogout:
               </button>
             </div>
           </div>
+          </div>
+
+          {/* Faixa de status no celular: usuário, plano, consumo e arquivos do mês */}
+          {profile && (
+            <div className="sm:hidden mt-3 pt-3 border-t border-white/10">
+              <div className="flex items-center justify-between gap-3 mb-1.5">
+                <p className="text-xs font-bold text-white truncate">{session.user.email?.split('@')[0]}</p>
+                <span className="shrink-0 px-2 py-0.5 bg-primary/15 border border-primary/25 rounded-full text-[9px] font-black uppercase text-primary tracking-widest">
+                  {profile.plan_type === 'free' ? 'Plano Free' : profile.plan_type}
+                </span>
+              </div>
+              <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+                <motion.div 
+                  className="h-full bg-primary rounded-full"
+                  animate={{ width: `${Math.min((profile.characters_used / profile.quota_limit) * 100, 100)}%` }}
+                />
+              </div>
+              <div className="flex items-center justify-between mt-1.5 text-[10px]">
+                <span className="font-bold text-slate-300 tabular-nums">
+                  {profile.characters_used.toLocaleString('pt-BR')} / {profile.quota_limit.toLocaleString('pt-BR')} caracteres
+                </span>
+                {profile.plan_type === 'free' && (
+                  <span className="font-bold text-slate-400">Arquivos: {profile.files_this_month}/2</span>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </nav>
 
-      <main className="pt-44 pb-20 px-6 max-w-7xl mx-auto relative z-10">
+      <main className="pt-52 sm:pt-44 pb-20 px-6 max-w-7xl mx-auto relative z-10">
         <header className="mb-20 grid grid-cols-1 lg:grid-cols-2 gap-12 items-end">
           <motion.div
             initial={{ opacity: 0, x: -30 }}
