@@ -9,3 +9,9 @@ set_env.bat
 .env*
 !.env.example
 supabase/
+
+# Build artifacts
+server.js
+
+# Local scratchpad
+scratchpad/

@@ -57,7 +57,7 @@ jobs:
       - name: Health check
         run: |
           for i in 1 2 3 4 5 6; do
-            code=$(curl -s -o /dev/null -w "%{http_code}" https://lumina-pdf-translator.fly.dev/healthz)
+            code=$(curl -s -o /dev/null -w "%{http_code}" https://lumina.grupofredes.com/healthz)
             echo "Attempt $i: HTTP $code"
             if [ "$code" = "200" ]; then exit 0; fi
             sleep 10
