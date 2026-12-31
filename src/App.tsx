@@ -913,9 +913,9 @@ function Dashboard({ session, onLogout, onAdmin }: { session: Session; onLogout:
                         </div>
                       </div>
                     ) : (
-                      <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-2xl flex items-center gap-4 text-red-400">
-                        <AlertCircle size={20} className="shrink-0" />
-                        <span className="text-[10px] font-black uppercase tracking-widest truncate">{task.message}</span>
+                      <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-2xl flex items-start gap-3 text-red-400">
+                        <AlertCircle size={20} className="shrink-0 mt-0.5" />
+                        <span className="text-[11px] font-bold leading-relaxed break-words min-w-0">{task.message}</span>
                       </div>
                     )}
                   </div>
