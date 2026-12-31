@@ -490,6 +490,18 @@ function Dashboard({ session, onLogout, onAdmin }: { session: Session; onLogout:
     fetchProfile();
   }, [session.user.id]);
 
+  // Recarrega o perfil quando uma task muda de status (ex.: perfil criado na primeira tradução ou quota atualizada)
+  const tasksStatusKey = tasks.map(t => `${t.id}:${t.status}`).join("|");
+  useEffect(() => {
+    if (!tasksStatusKey) return;
+    supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', session.user.id)
+      .single()
+      .then(({ data }) => { if (data) setProfile(data); });
+  }, [tasksStatusKey, session.user.id]);
+
   const handleDownload = async (task: TranslationTask) => {
     if (!task.resultUrl) {
       alert("Erro: URL de download não encontrada para este arquivo.");
@@ -663,10 +675,10 @@ function Dashboard({ session, onLogout, onAdmin }: { session: Session; onLogout:
       <div className="mesh-bg" />
       
       {/* Floating Island Navigation */}
-      <nav className="fixed top-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-3rem)] max-w-5xl">
-        <div className="glass-panel px-8 py-4 rounded-[1.5rem] flex justify-between items-center border-white/10 shadow-2xl backdrop-blur-3xl">
-          <div className="flex items-center gap-4">
-            <div className="w-10 h-10 bg-primary/20 rounded-xl flex items-center justify-center border border-primary/30 shadow-primary/10 shadow-lg">
+      <nav className="fixed top-4 sm:top-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] sm:w-[calc(100%-3rem)] max-w-5xl">
+        <div className="glass-panel px-4 sm:px-8 py-3 sm:py-4 rounded-[1.5rem] flex justify-between items-center border-white/10 shadow-2xl backdrop-blur-3xl">
+          <div className="flex items-center gap-2 sm:gap-4">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 bg-primary/20 rounded-xl flex items-center justify-center border border-primary/30 shadow-primary/10 shadow-lg shrink-0">
               <Zap className="w-5 h-5 text-primary fill-primary/20" />
             </div>
             <div className="hidden sm:block">
@@ -678,7 +690,7 @@ function Dashboard({ session, onLogout, onAdmin }: { session: Session; onLogout:
             </div>
           </div>
 
-          <div className="flex items-center gap-2 md:gap-8">
+          <div className="flex items-center gap-1.5 sm:gap-2 md:gap-8">
             <div className="hidden md:flex items-center gap-4">
               <div className="flex flex-col items-end">
                 <p className="text-[10px] uppercase text-slate-500 font-black tracking-widest">Idioma Alvo</p>
@@ -693,38 +705,38 @@ function Dashboard({ session, onLogout, onAdmin }: { session: Session; onLogout:
               <div className="w-px h-8 bg-white/10" />
             </div>
 
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-1.5 sm:gap-4">
               {profile && (
-                <div className="flex flex-col items-end mr-2 sm:mr-4">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="inline-block text-[8px] sm:text-[9px] font-black uppercase text-primary tracking-widest">
+                <div className="flex flex-col items-end mr-0 sm:mr-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center items-end gap-0 sm:gap-2 mb-0.5 sm:mb-1">
+                    <span className="inline-block text-[7px] sm:text-[9px] font-black uppercase text-primary tracking-wider sm:tracking-widest">
                       {profile.plan_type?.toUpperCase() || 'FREE'}
                     </span>
-                    <span className="text-[9px] sm:text-[10px] font-bold text-white/40 tabular-nums">
+                    <span className="text-[7px] sm:text-[10px] font-bold text-white/40 tabular-nums whitespace-nowrap">
                       {profile.characters_used.toLocaleString()} / {profile.quota_limit.toLocaleString()}
                     </span>
                   </div>
-                  <div className="w-20 sm:w-48 h-1 bg-white/5 rounded-full overflow-hidden border border-white/5">
+                  <div className="w-14 sm:w-48 h-1 bg-white/5 rounded-full overflow-hidden border border-white/5">
                     <motion.div 
                       className="h-full bg-primary"
                       animate={{ width: `${Math.min((profile.characters_used / profile.quota_limit) * 100, 100)}%` }}
                     />
                   </div>
                   {profile.plan_type === 'free' && (
-                    <span className="inline-block text-[8px] font-bold text-slate-500 mt-1 uppercase">
+                    <span className="inline-block text-[7px] sm:text-[8px] font-bold text-slate-500 mt-0.5 sm:mt-1 uppercase whitespace-nowrap">
                       Arq: {profile.files_this_month}/2
                     </span>
                   )}
                 </div>
               )}
-              <div className="text-right hidden sm:block">
-                <p className="text-[10px] uppercase text-slate-500 font-black tracking-widest">Sessão Ativa</p>
-                <p className="text-xs font-bold text-slate-200">{session.user.email?.split('@')[0]}</p>
+              <div className="text-right">
+                <p className="hidden sm:block text-[10px] uppercase text-slate-500 font-black tracking-widest">Sessão Ativa</p>
+                <p className="text-[9px] sm:text-xs font-bold text-slate-200 max-w-[52px] sm:max-w-none truncate">{session.user.email?.split('@')[0]}</p>
               </div>
               {profile?.is_admin && (
                 <button 
                   onClick={onAdmin} 
-                  className="w-10 h-10 bg-white/5 hover:bg-primary/20 hover:text-primary rounded-xl transition-all border border-white/5 flex items-center justify-center group"
+                  className="w-9 h-9 sm:w-10 sm:h-10 bg-white/5 hover:bg-primary/20 hover:text-primary rounded-xl transition-all border border-white/5 flex items-center justify-center group"
                   title="Painel Admin"
                 >
                   <Shield size={18} className="group-hover:scale-110 transition-transform" />
@@ -732,7 +744,7 @@ function Dashboard({ session, onLogout, onAdmin }: { session: Session; onLogout:
               )}
               <button 
                 onClick={onLogout} 
-                className="w-10 h-10 bg-white/5 hover:bg-red-500/20 hover:text-red-400 rounded-xl transition-all border border-white/5 flex items-center justify-center group"
+                className="w-9 h-9 sm:w-10 sm:h-10 bg-white/5 hover:bg-red-500/20 hover:text-red-400 rounded-xl transition-all border border-white/5 flex items-center justify-center group shrink-0"
               >
                 <LogOut size={18} className="group-hover:translate-x-0.5 transition-transform" />
               </button>
