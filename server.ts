@@ -256,11 +256,28 @@ async function startServer() {
       const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(authHeader.replace("Bearer ", ""));
       if (authError || !user) return res.status(401).json({ error: "Sessão inválida" });
 
-      const { data: profile, error: dbError } = await supabaseAdmin
+      let { data: profile, error: dbError } = await supabaseAdmin
         .from("profiles")
         .select("*")
         .eq("id", user.id)
         .single();
+
+      // Se o perfil não existe (ex.: trigger de cadastro não criou), cria o perfil padrão.
+      if (dbError && dbError.code === "PGRST116") {
+        const { data: created, error: createError } = await supabaseAdmin
+          .from("profiles")
+          .insert({
+            id: user.id,
+            plan_type: "free",
+            characters_used: 0,
+            quota_limit: 5000,
+            files_this_month: 0,
+          })
+          .select("*")
+          .single();
+        profile = created;
+        dbError = createError;
+      }
 
       if (dbError || !profile) {
         console.error(` > [DEBUG] Perfil não encontrado para o usuário: ${user.id}`);
