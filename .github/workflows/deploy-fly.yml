@@ -63,3 +63,8 @@ jobs:
             sleep 10
           done
           exit 1
+
+      - name: Smoke test
+        env:
+          BASE_URL: https://lumina.grupofredes.com
+        run: npm run smoke

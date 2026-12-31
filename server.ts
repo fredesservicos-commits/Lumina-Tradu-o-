@@ -128,6 +128,20 @@ async function startServer() {
   const httpServer = createServer(app);
   const PORT = Number(process.env.PORT) || 3000;
 
+  // Rastreamento de erros opcional (Sentry). Desativado se SENTRY_DSN nao estiver definido
+  // ou se o pacote @sentry/node nao estiver instalado.
+  let sentry: any = null;
+  if (process.env.SENTRY_DSN) {
+    try {
+      sentry = await (eval('import("@sentry/node")') as Promise<any>);
+      sentry.init({ dsn: process.env.SENTRY_DSN });
+      console.log("Sentry backend enabled");
+    } catch {
+      console.warn("SENTRY_DSN definido, mas @sentry/node nao esta instalado; rastreamento desativado.");
+    }
+  }
+
+
   app.use(cors());
   app.use(compression({ level: 6, threshold: 512 }));
   // O webhook da Stripe precisa do corpo bruto para validar a assinatura.
@@ -944,6 +958,14 @@ async function startServer() {
     } else {
       socket.destroy();
     }
+  });
+
+  // Error handler opcional (rastreamento)
+  app.use((err: any, _req: any, res: any, _next: any) => {
+    if (sentry) {
+      try { sentry.captureException(err); } catch { /* ignore */ }
+    }
+    res.status(500).json({ error: "Internal server error" });
   });
 
   httpServer.listen(PORT, "0.0.0.0", () => {

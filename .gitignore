@@ -8,7 +8,12 @@ coverage/
 set_env.bat
 .env*
 !.env.example
-supabase/
+# Supabase: versionar migrations, ignorar config/temp/segredos locais
+supabase/*
+!supabase/migrations/
+!supabase/migrations/**
+supabase/.temp/
+supabase/config.toml
 
 # Build artifacts
 server.js

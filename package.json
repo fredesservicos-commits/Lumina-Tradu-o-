@@ -17,6 +17,7 @@
     "preview": "vite preview",
     "clean": "node -e \"['dist', 'server.js'].forEach(p => require('fs').rmSync(p, { recursive: true, force: true }))\"",
     "lint": "tsc --noEmit",
+    "smoke": "node scripts/smoke.mjs",
     "start": "node server.js"
   },
   "dependencies": {
