@@ -125,7 +125,13 @@ async function startServer() {
 
   app.use(cors());
   app.use(compression({ level: 6, threshold: 512 }));
-  app.use(express.json());
+  // O webhook da Stripe precisa do corpo bruto para validar a assinatura.
+  // Por isso o JSON parser é ignorado nessa rota e o express.raw da rota cuida dela.
+  const jsonParser = express.json();
+  app.use((req, res, next) => {
+    if (req.path === "/api/webhook") return next();
+    return jsonParser(req, res, next);
+  });
 
   // WebSocket Server
   const wss = new WebSocketServer({ noServer: true });
