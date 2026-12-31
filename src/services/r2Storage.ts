@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 
 const R2_ACCOUNT_ID = process.env.R2_ACCOUNT_ID || "";
 const R2_ACCESS_KEY_ID = process.env.R2_ACCESS_KEY_ID || "";
@@ -45,10 +45,4 @@ export async function getObjectBuffer(key: string): Promise<Buffer> {
 export async function deleteObject(key: string): Promise<void> {
   requireR2Config();
   await s3.send(new DeleteObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key }));
-}
-
-export async function listObjects(prefix?: string): Promise<string[]> {
-  requireR2Config();
-  const res = await s3.send(new ListObjectsV2Command({ Bucket: R2_BUCKET_NAME, Prefix: prefix || "" }));
-  return (res.Contents || []).map((o) => o.Key).filter(Boolean) as string[];
 }
