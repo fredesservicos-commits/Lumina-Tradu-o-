@@ -147,6 +147,7 @@ const Login: React.FC<{ onSession: (session: Session | null) => void }> = ({ onS
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [taglineIndex, setTaglineIndex] = useState(0);
+  const [legalModal, setLegalModal] = useState<'terms' | 'privacy' | null>(null);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -323,7 +324,52 @@ const Login: React.FC<{ onSession: (session: Session | null) => void }> = ({ onS
           “Porque para Deus nada é impossível.”
           <span className="not-italic block mt-1 text-[10px] font-bold uppercase tracking-widest text-slate-500">Lucas 1:37</span>
         </p>
+
+        <div className="mt-6 flex justify-center gap-6 text-[9px] font-bold uppercase tracking-widest text-slate-500 relative z-10">
+          <button onClick={() => setLegalModal('terms')} className="hover:text-primary transition-colors">Termos de Uso</button>
+          <button onClick={() => setLegalModal('privacy')} className="hover:text-primary transition-colors">Privacidade (LGPD)</button>
+        </div>
       </motion.div>
+
+      {legalModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onClick={() => setLegalModal(null)}>
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="w-full max-w-2xl glass-panel rounded-3xl p-8 max-h-[80vh] overflow-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="text-xl font-black text-white">
+                {legalModal === 'terms' ? 'Termos de Uso' : 'Política de Privacidade (LGPD)'}
+              </h2>
+              <button onClick={() => setLegalModal(null)} className="p-2 rounded-xl hover:bg-white/10">
+                <X size={20} />
+              </button>
+            </div>
+            <div className="text-sm text-slate-300 space-y-4 leading-relaxed">
+              {legalModal === 'terms' ? (
+                <>
+                  <p>O Lumina PDF Translator é oferecido pelo Grupo Fredes para tradução de documentos PDF e DOCX.</p>
+                  <p>O plano gratuito permite até 5.000 caracteres por arquivo e até 2 arquivos por mês. Planos pagos ampliam a quota de caracteres conforme a compra.</p>
+                  <p>Arquivos enviados são processados por serviços de terceiros (Azure, R2) e mantidos por até 5 dias para download, sendo removidos após esse período.</p>
+                  <p>O usuário é responsável pelo conteúdo dos documentos enviados e deve possuir os direitos necessários para tradução.</p>
+                  <p>Suporte e contato: Grupo Fredes (contato via canais oficiais do grupo).</p>
+                </>
+              ) : (
+                <>
+                  <p><strong>Dados coletados:</strong> e-mail, identificador de usuário, metadados de arquivos (nome, tamanho) e contadores de uso (caracteres e arquivos por mês).</p>
+                  <p><strong>Uso:</strong> os dados são usados para autenticação, processamento de tradução, controle de quota e cobrança.</p>
+                  <p><strong>Terceiros:</strong> Supabase (autenticação e banco de dados), Stripe (pagamentos), Azure (tradução e armazenamento temporário), Cloudflare R2 (staging).</p>
+                  <p><strong>Retenção:</strong> arquivos são mantidos por até 5 dias e então removidos automaticamente. Dados de conta permanecem enquanto a conta existir.</p>
+                  <p><strong>Cookies:</strong> usamos cookies/Armazenamento essencial para manter a sessão de login.</p>
+                  <p><strong>Direitos (LGPD):</strong> você pode solicitar acesso, correção ou exclusão dos seus dados pelo canal de contato do Grupo Fredes.</p>
+                </>
+              )}
+            </div>
+          </motion.div>
+        </div>
+      )}
     </div>
   );
 };
@@ -382,6 +428,7 @@ function Dashboard({ session, onLogout, onAdmin }: { session: Session; onLogout:
   const [selectedLang, setSelectedLang] = useState("Portuguese");
   const [activeComparison, setActiveComparison] = useState<TranslationTask | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [legalModal, setLegalModal] = useState<'terms' | 'privacy' | null>(null);
   const prevTasksRef = useRef<TranslationTask[]>([]);
   
   // Solicitar permissão de notificação
@@ -1132,9 +1179,51 @@ function Dashboard({ session, onLogout, onAdmin }: { session: Session; onLogout:
               <span className="hover:text-primary transition-colors cursor-pointer">Rede Neural Azure</span>
               <span className="hover:text-primary transition-colors cursor-pointer">Isolamento de Dados</span>
               <span className="hover:text-primary transition-colors cursor-pointer">SLA 99.9%</span>
+              <button onClick={() => setLegalModal('terms')} className="hover:text-primary transition-colors cursor-pointer">Termos de Uso</button>
+              <button onClick={() => setLegalModal('privacy')} className="hover:text-primary transition-colors cursor-pointer">Política de Privacidade (LGPD)</button>
             </div>
          </div>
       </footer>
+
+      {legalModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onClick={() => setLegalModal(null)}>
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="w-full max-w-2xl glass-panel rounded-3xl p-8 max-h-[80vh] overflow-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="text-xl font-black text-white">
+                {legalModal === 'terms' ? 'Termos de Uso' : 'Política de Privacidade (LGPD)'}
+              </h2>
+              <button onClick={() => setLegalModal(null)} className="p-2 rounded-xl hover:bg-white/10">
+                <X size={20} />
+              </button>
+            </div>
+            <div className="text-sm text-slate-300 space-y-4 leading-relaxed">
+              {legalModal === 'terms' ? (
+                <>
+                  <p>O Lumina PDF Translator é oferecido pelo Grupo Fredes para tradução de documentos PDF e DOCX.</p>
+                  <p>O plano gratuito permite até 5.000 caracteres por arquivo e até 2 arquivos por mês. Planos pagos ampliam a quota de caracteres conforme a compra.</p>
+                  <p>Arquivos enviados são processados por serviços de terceiros (Azure, R2) e mantidos por até 5 dias para download, sendo removidos após esse período.</p>
+                  <p>O usuário é responsável pelo conteúdo dos documentos enviados e deve possuir os direitos necessários para tradução.</p>
+                  <p>Suporte e contato: Grupo Fredes (contato via canais oficiais do grupo).</p>
+                </>
+              ) : (
+                <>
+                  <p><strong>Dados coletados:</strong> e-mail, identificador de usuário, metadados de arquivos (nome, tamanho) e contadores de uso (caracteres e arquivos por mês).</p>
+                  <p><strong>Uso:</strong> os dados são usados para autenticação, processamento de tradução, controle de quota e cobrança.</p>
+                  <p><strong>Terceiros:</strong> Supabase (autenticação e banco de dados), Stripe (pagamentos), Azure (tradução e armazenamento temporário), Cloudflare R2 (staging).</p>
+                  <p><strong>Retenção:</strong> arquivos são mantidos por até 5 dias e então removidos automaticamente. Dados de conta permanecem enquanto a conta existir.</p>
+                  <p><strong>Cookies:</strong> usamos cookies/Armazenamento essencial para manter a sessão de login.</p>
+                  <p><strong>Direitos (LGPD):</strong> você pode solicitar acesso, correção ou exclusão dos seus dados pelo canal de contato do Grupo Fredes.</p>
+                </>
+              )}
+            </div>
+          </motion.div>
+        </div>
+      )}
     </div>
   );
 }

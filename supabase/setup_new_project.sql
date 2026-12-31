@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   characters_used BIGINT NOT NULL DEFAULT 0,
   quota_limit BIGINT NOT NULL DEFAULT 5000,
   files_this_month INTEGER NOT NULL DEFAULT 0,
+  quota_month TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM'),
   is_admin BOOLEAN NOT NULL DEFAULT false,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -97,8 +98,8 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
-  INSERT INTO public.profiles (id, plan_type, characters_used, quota_limit, files_this_month)
-  VALUES (NEW.id, 'free', 0, 5000, 0)
+  INSERT INTO public.profiles (id, plan_type, characters_used, quota_limit, files_this_month, quota_month)
+  VALUES (NEW.id, 'free', 0, 5000, 0, to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM'))
   ON CONFLICT (id) DO NOTHING;
   RETURN NEW;
 END;
@@ -151,8 +152,8 @@ CREATE POLICY "Users can view own billing events"
 -- ============================================================
 -- 5. Perfis para usuários que já existem no Auth
 -- ============================================================
-INSERT INTO public.profiles (id, plan_type, characters_used, quota_limit, files_this_month)
-SELECT id, 'free', 0, 5000, 0
+INSERT INTO public.profiles (id, plan_type, characters_used, quota_limit, files_this_month, quota_month)
+SELECT id, 'free', 0, 5000, 0, to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM')
 FROM auth.users
 ON CONFLICT (id) DO NOTHING;
 

@@ -6,6 +6,7 @@ import multer from "multer";
 import { v4 as uuidv4 } from "uuid";
 import fs from "fs";
 import cors from "cors";
+import { rateLimit } from "express-rate-limit";
 import { WebSocketServer, WebSocket } from "ws";
 import { createServer } from "http";
 import "dotenv/config";
@@ -142,7 +143,48 @@ async function startServer() {
   }
 
 
-  app.use(cors());
+  // CORS restrito: apenas origens conhecidas
+  const allowedOrigins = [
+    "https://lumina.grupofredes.com",
+    "https://lumina-pdf-translator.fly.dev",
+    "http://localhost:3000",
+    "http://localhost:5173",
+  ];
+  app.use(
+    cors({
+      origin: (origin, cb) => {
+        // Requisições sem Origin (server-to-server, curl, webhooks) são permitidas
+        if (!origin) return cb(null, true);
+        if (allowedOrigins.includes(origin)) return cb(null, true);
+        return cb(null, false);
+      },
+      credentials: true,
+    })
+  );
+
+  // Rate limiters para rotas críticas (proteção de custo/abuso)
+  const translateSyncLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "Muitas requisições. Tente novamente em alguns minutos." },
+  });
+  const statusLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "Muitas requisições de status. Tente novamente em breve." },
+  });
+  const checkoutLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "Muitas tentativas de checkout. Tente novamente em alguns minutos." },
+  });
+
   app.use(compression({ level: 6, threshold: 512 }));
   // O webhook da Stripe precisa do corpo bruto para validar a assinatura.
   // Por isso o JSON parser é ignorado nessa rota e o express.raw da rota cuida dela.
@@ -250,7 +292,7 @@ async function startServer() {
   });
 
   // NOVO: Tradução Baseada em Container (Modo Robusto - API v2024-05-01)
-  app.post("/api/azure/translate-sync", upload.single("file"), async (req, res) => {
+  app.post("/api/azure/translate-sync", translateSyncLimiter, upload.single("file"), async (req, res) => {
     console.log("--- Proxy: Iniciando Tradução BATCH (Modo Robusto) ---");
     try {
       const { targetLang } = req.body;
@@ -291,6 +333,7 @@ async function startServer() {
             characters_used: 0,
             quota_limit: 5000,
             files_this_month: 0,
+            quota_month: new Date().toISOString().slice(0, 7),
           })
           .select("*")
           .single();
@@ -306,6 +349,30 @@ async function startServer() {
           error: "Perfil não encontrado", 
           details: dbError?.message || "O usuário existe no Auth mas não tem um registro na tabela profiles." 
         });
+      }
+
+      // Reset mensal lazy: compara o mês/ano (UTC) registrado com o mês/ano atual.
+      // Créditos avulsos (quota_limit) são preservados; apenas files_this_month e,
+      // para o plano gratuito, characters_used são zerados no novo mês.
+      const currentMonthUtc = new Date().toISOString().slice(0, 7);
+      if (profile.quota_month !== currentMonthUtc) {
+        const resetUpdates: Record<string, any> = {
+          files_this_month: 0,
+          quota_month: currentMonthUtc,
+        };
+        if (profile.plan_type === "free" || !profile.plan_type) {
+          resetUpdates.characters_used = 0;
+        }
+        const { data: resetProfile } = await supabaseAdmin
+          .from("profiles")
+          .update(resetUpdates)
+          .eq("id", user.id)
+          .select("*")
+          .single();
+        if (resetProfile) {
+          profile = resetProfile;
+          console.log(`[quota-reset] reset mensal aplicado para ${user.id} (${profile.plan_type})`);
+        }
       }
 
       // Contagem de caracteres
@@ -463,7 +530,7 @@ async function startServer() {
   });
 
 
-  app.get("/api/azure/status", async (req, res) => {
+  app.get("/api/azure/status", statusLimiter, async (req, res) => {
     try {
       if (!azureKey) {
         return res.status(503).json({ error: "Azure Translator not configured", details: "Defina VITE_AZURE_KEY." });
@@ -565,7 +632,7 @@ async function startServer() {
 
   // --- STRIPE ENDPOINTS ---
 
-  app.post("/api/create-checkout-session", async (req, res) => {
+  app.post("/api/create-checkout-session", checkoutLimiter, async (req, res) => {
     try {
       if (!stripe) {
         return res.status(500).json({ error: "Stripe não está configurado no servidor. Verifique o seu .env." });
