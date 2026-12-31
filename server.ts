@@ -69,7 +69,12 @@ const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, UPLOADS_DIR),
   filename: (req, file, cb) => {
     const id = uuidv4();
-    cb(null, `${id}_${file.originalname}`);
+    const decoded = Buffer.from(file.originalname, "latin1").toString("utf8");
+    const safe = (decoded || "arquivo.pdf")
+      .replace(/[\\/:*?"<>|\u0000-\u001f\u007f-\u009f]/g, "_")
+      .replace(/\.+$/, "")
+      .trim() || "arquivo.pdf";
+    cb(null, `${id}_${safe}`);
   },
 });
 
@@ -327,11 +332,19 @@ async function startServer() {
       const taskId = uuidv4().slice(0, 8);
       const targetLangCode = LANGUAGES_MAP[targetLang] || "pt";
       
+      // multer decodifica o nome do arquivo como latin1; redecodifica para UTF-8 e remove caracteres inválidos no Azure Blob Storage
+      const decodedName = Buffer.from(file.originalname, "latin1").toString("utf8");
+      const safeName = (decodedName || "arquivo.pdf")
+        .replace(/[\\/:*?"<>|\u0000-\u001f\u007f-\u009f]/g, "_")
+        .replace(/\.+$/, "")
+        .trim() || "arquivo.pdf";
+      const encodedName = encodeURIComponent(safeName);
+
       const [inputBase, inputSas] = inputUrlFull.split('?');
       const [targetBase, targetSas] = targetUrlFull.split('?');
       
       // Construção de caminhos (Mantendo USER_ID/TASK_ID para compatibilidade com Frontend)
-      const blobPath = `${userId}/${taskId}/${encodeURIComponent(file.originalname)}`;
+      const blobPath = `${userId}/${taskId}/${encodedName}`;
       const folderPrefix = `${userId}/${taskId}/`;
       const uploadUrl = `${inputBase}/${blobPath}?${inputSas}`;
 
@@ -341,7 +354,7 @@ async function startServer() {
 
       // Staging no R2 (best-effort, não bloqueia o fluxo Azure)
       try {
-        await putObject(`${userId}/${taskId}/${encodeURIComponent(file.originalname)}`, fileBuffer, file.mimetype || "application/pdf");
+        await putObject(`${userId}/${taskId}/${encodedName}`, fileBuffer, file.mimetype || "application/pdf");
       } catch (r2Err: any) {
         console.warn(`⚠️ R2 staging falhou: ${r2Err?.message || r2Err}`);
       }
@@ -399,7 +412,7 @@ async function startServer() {
 
       // Limpeza best-effort no R2
       try {
-        await deleteObject(`${userId}/${taskId}/${encodeURIComponent(file.originalname)}`);
+        await deleteObject(`${userId}/${taskId}/${encodedName}`);
       } catch (r2Err: any) {
         console.warn(`⚠️ R2 cleanup falhou: ${r2Err?.message || r2Err}`);
       }
