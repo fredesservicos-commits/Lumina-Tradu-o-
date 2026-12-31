@@ -472,14 +472,29 @@ function Dashboard({ session, onLogout, onAdmin }: { session: Session; onLogout:
     fetchProfile();
   }, [session.user.id]);
 
-  const handleDownload = (task: TranslationTask) => {
+  const handleDownload = async (task: TranslationTask) => {
     if (!task.resultUrl) {
       alert("Erro: URL de download não encontrada para este arquivo.");
       return;
     }
-    // Abrir em nova aba é mais resiliente a bloqueios de segurança do navegador
-    console.log("Solicitando download:", task.resultUrl);
-    window.open(task.resultUrl, '_blank');
+    try {
+      console.log("Solicitando download:", task.resultUrl);
+      const res = await fetch(task.resultUrl, {
+        headers: { 'Authorization': `Bearer ${session.access_token}` }
+      });
+      if (!res.ok) throw new Error(`Erro ${res.status}`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = task.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (e: any) {
+      alert("Falha no download: " + (e?.message || e));
+    }
   };
 
   const deleteTask = async (taskId: string) => {
@@ -552,7 +567,9 @@ function Dashboard({ session, onLogout, onAdmin }: { session: Session; onLogout:
         const messageIndex = Math.floor(attempts / 2) % PROGRESS_MESSAGES.length;
         const currentMessage = `Lumina AI: ${PROGRESS_MESSAGES[messageIndex]}`;
         
-        const res = await fetch(`/api/azure/status?url=${encodeURIComponent(operationLocation)}`);
+        const res = await fetch(`/api/azure/status?url=${encodeURIComponent(operationLocation)}`, {
+          headers: { 'Authorization': `Bearer ${session.access_token}` }
+        });
         const result = await res.json();
         status = result.status;
         
@@ -598,11 +615,12 @@ function Dashboard({ session, onLogout, onAdmin }: { session: Session; onLogout:
 
       const response = await fetch("/api/create-checkout-session", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${session.access_token}`
+        },
         body: JSON.stringify({
-          priceId: PRICE_IDS[planType],
-          userId: session.user.id,
-          planType: planType
+          priceId: PRICE_IDS[planType]
         })
       });
 
@@ -884,16 +902,14 @@ function Dashboard({ session, onLogout, onAdmin }: { session: Session; onLogout:
                           <button onClick={() => setActiveComparison(task)} className="p-4 bg-white/5 hover:bg-white/10 rounded-2xl border border-white/5 transition-all text-slate-300">
                              <Maximize2 size={20} />
                           </button>
-                          <a 
-                            href={task.resultUrl} 
-                            target="_blank" 
-                            rel="noopener noreferrer"
-                            download={task.filename}
-                            className="flex items-center gap-3 px-6 py-4 bg-primary hover:bg-primary/90 text-white font-black rounded-2xl transition-all shadow-xl shadow-primary/20 group/dl no-underline pointer-events-auto relative z-10"
+                          <button 
+                            type="button"
+                            onClick={() => handleDownload(task)}
+                            className="flex items-center gap-3 px-6 py-4 bg-primary hover:bg-primary/90 text-white font-black rounded-2xl transition-all shadow-xl shadow-primary/20 group/dl no-underline pointer-events-auto relative z-10 cursor-pointer border-0"
                           >
                              <Download size={20} className="group-hover/dl:translate-y-0.5 transition-transform" />
                              <span className="text-xs uppercase tracking-widest">Baixar</span>
-                          </a>
+                          </button>
                         </div>
                       </div>
                     ) : (

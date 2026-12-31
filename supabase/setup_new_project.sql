@@ -118,10 +118,8 @@ CREATE POLICY "Users can view own profile"
   ON public.profiles FOR SELECT
   USING (auth.uid() = id);
 
-DROP POLICY IF EXISTS "Users can update own profile" ON public.profiles;
-CREATE POLICY "Users can update own profile"
-  ON public.profiles FOR UPDATE
-  USING (auth.uid() = id);
+-- Sem policy de UPDATE: o cliente só lê o próprio perfil.
+-- Alterações de plano/quota são feitas apenas pelo servidor (service_role).
 
 DROP POLICY IF EXISTS "Users can view own translations" ON public.translations;
 CREATE POLICY "Users can view own translations"
@@ -143,15 +141,7 @@ CREATE POLICY "Users can view own translation jobs"
   ON public.translation_jobs FOR SELECT
   USING (auth.uid() = user_id);
 
-DROP POLICY IF EXISTS "Users can insert own translation jobs" ON public.translation_jobs;
-CREATE POLICY "Users can insert own translation jobs"
-  ON public.translation_jobs FOR INSERT
-  WITH CHECK (auth.uid() = user_id);
-
-DROP POLICY IF EXISTS "Users can update own translation jobs" ON public.translation_jobs;
-CREATE POLICY "Users can update own translation jobs"
-  ON public.translation_jobs FOR UPDATE
-  USING (auth.uid() = user_id);
+-- Sem policies de INSERT/UPDATE em translation_jobs: somente o servidor escreve.
 
 DROP POLICY IF EXISTS "Users can view own billing events" ON public.billing_events;
 CREATE POLICY "Users can view own billing events"
@@ -167,6 +157,24 @@ FROM auth.users
 ON CONFLICT (id) DO NOTHING;
 
 -- ============================================================
--- 6. Recarregar o schema cache do PostgREST
+-- 6. Privilégios mínimos para anon/authenticated
+-- ============================================================
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.profiles FROM anon, authenticated;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.translation_jobs FROM anon, authenticated;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.billing_events FROM anon, authenticated;
+REVOKE UPDATE, TRUNCATE ON public.translations FROM anon, authenticated;
+GRANT SELECT ON public.profiles TO authenticated;
+GRANT SELECT ON public.translation_jobs TO authenticated;
+GRANT SELECT ON public.billing_events TO authenticated;
+GRANT SELECT, INSERT, DELETE ON public.translations TO authenticated;
+
+REVOKE EXECUTE ON FUNCTION public.increment_chars(uuid, bigint) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.increment_quota_limit(uuid, bigint) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.increment_chars(uuid, bigint) TO service_role;
+GRANT EXECUTE ON FUNCTION public.increment_quota_limit(uuid, bigint) TO service_role;
+
+-- ============================================================
+-- 7. Recarregar o schema cache do PostgREST
 -- ============================================================
 NOTIFY pgrst, 'reload schema';
