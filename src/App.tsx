@@ -352,6 +352,30 @@ interface UserProfile {
   is_admin?: boolean;
 }
 
+// No Android, o construtor new Notification() não é permitido em PWA instalado.
+// A forma correta é avisar pelo service worker (registration.showNotification).
+async function showTaskNotification(title: string, body: string) {
+  const options: NotificationOptions = {
+    body,
+    icon: "/icons/icon-192.png.png",
+    badge: "/icons/icon-192.png.png",
+  };
+  try {
+    if ("serviceWorker" in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) {
+        await reg.showNotification(title, options);
+        return;
+      }
+    }
+    if ("Notification" in window && Notification.permission === "granted") {
+      new Notification(title, options);
+    }
+  } catch (e) {
+    console.warn("Notificação não exibida:", e);
+  }
+}
+
 function Dashboard({ session, onLogout, onAdmin }: { session: Session; onLogout: () => void; onAdmin?: () => void }) {
   const [tasks, setTasks] = useState<TranslationTask[]>([]);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -363,7 +387,7 @@ function Dashboard({ session, onLogout, onAdmin }: { session: Session; onLogout:
   // Solicitar permissão de notificação
   useEffect(() => {
     if ("Notification" in window && Notification.permission === "default") {
-      Notification.requestPermission();
+      try { Notification.requestPermission(); } catch (e) {}
     }
   }, []);
 
@@ -373,15 +397,9 @@ function Dashboard({ session, onLogout, onAdmin }: { session: Session; onLogout:
       const prevTask = prevTasksRef.current.find(t => t.id === task.id);
       if (prevTask && prevTask.status !== task.status) {
         if (task.status === 'completed') {
-          new Notification("Lumina PDF", {
-            body: `Tradução concluída: ${task.filename}`,
-            icon: "/icons/icon-192.png.png"
-          });
+          showTaskNotification("Lumina PDF", `Tradução concluída: ${task.filename}`);
         } else if (task.status === 'error') {
-          new Notification("Lumina PDF", {
-            body: `Erro na tradução: ${task.filename}`,
-            icon: "/icons/icon-192.png.png"
-          });
+          showTaskNotification("Lumina PDF", `Erro na tradução: ${task.filename}`);
         }
       }
     });
